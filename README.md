@@ -10,18 +10,25 @@ A goal such as learning guitar is an *Anchor*. A practice routine is an *Engine*
 - **Chat** uses the existing graph to interpret a message. When several nodes could match, the app can ask which one you meant. When it has enough information, it can offer a change for you to review.
 - **Nodes** gives you a searchable list for finding and editing individual entries. **Today** brings together routines that are due, goals losing stability, active blockers, and recent check-ins.
 
-## From message to graph change
+## How Nexus works
 
-The Expo client sends a message and its conversation history to the FastAPI chat endpoint. A LangGraph workflow retrieves graph context, classifies the request, matches references to existing entities, and extracts attributes. Entity matching uses names and embedding similarity to recognize related wording.
+### From a chat message to a proposal
 
-The workflow can return a conversational reply, a clarification, or a structured proposal. The chat response includes the proposal separately from the reply text so the mobile client can render a review card. Accepting a proposal sends a separate request to the backend action executor, which applies the change in Neo4j.
+The React Native client sends the message and chat history to `POST /chat`. FastAPI starts a LangGraph workflow that retrieves relevant graph context and decides whether the message calls for a graph operation. For an actionable request, the workflow classifies intent, links mentions to nodes, and extracts the fields needed for the proposed change. [Chat endpoint](backend/routers/chat.py) · [Workflow and routing](backend/agent/graph.py)
 
-| To explore | Start here |
-| --- | --- |
-| How messages branch into replies, questions, and proposals | [LangGraph workflow](backend/agent/graph.py) |
-| How a phrase is matched to an existing node | [Entity resolver](backend/logic/resolution/entity_resolver.py) |
-| How approved changes reach the database | [Action executor](backend/logic/action_executor.py) |
-| How the mobile graph is laid out and drawn | [Force simulation](mobile/src/hooks/useGraphSimulation.ts) and [Orbit view](mobile/src/components/KnowledgeOrbit.tsx) |
+Consider an update that mentions “guitar.” The entity resolver first looks for an exact name, then runs a case-insensitive substring query. If the graph contains both “Guitar practice” and “Guitar lessons,” that query returns candidates and the workflow can ask the user to choose. If neither name lookup succeeds, the resolver searches a Neo4j cosine index of 384-dimensional embeddings. A single strong semantic match can resolve the reference. Weaker or competing matches remain ambiguous. [Entity resolver](backend/logic/resolution/entity_resolver.py) · [Vector index setup](backend/init_db.py)
+
+Before building a proposal, the workflow checks for missing fields, ambiguous references, and missing targets. For example, an update with an unknown target can return alternatives. The certainty scorer combines intent confidence, match quality, field completeness, and conflicts. The chat endpoint returns proposal data separately from the reply text so the mobile client can render a review card. [Certainty checks](backend/agent/nodes/certainty.py) · [Scoring rules](backend/logic/certainty.py)
+
+### Graph changes and progress tracking
+
+Accepting a proposal triggers a separate API request. The backend translates the proposal into typed actions, validates each action, and dispatches it to a handler. Handlers implement node and edge edits, merges, and progress updates in Neo4j. The executor also records action history. For supported edits, undo uses the saved state to restore previous values or unarchive a deleted node. [Action executor](backend/logic/action_executor.py) · [Undo handler](backend/logic/handlers/undo.py)
+
+Progress has its own rules. Logging activity on an Engine updates its momentum, called *RPM*. The handler accounts for elapsed time and recent activity, so two practice sessions on consecutive days can affect the graph differently from two sessions close together. These calculations are implemented in Python and have dedicated simulation tests. [Progress handlers](backend/logic/handlers/domain_ops.py) · [Mechanics tests](backend/tests/test_mechanics_simulation.py)
+
+### Rendering the Orbit
+
+D3 computes the layout using charge, centering, and link forces. React holds the nodes and links, while each simulation tick writes coordinates into a Reanimated shared value. Skia draws the graph using those coordinates, so moving a node on screen does not require a React state update on every tick. When the graph changes, existing nodes start from their previous positions. [Force simulation](mobile/src/hooks/useGraphSimulation.ts) · [Orbit view](mobile/src/components/KnowledgeOrbit.tsx)
 
 ## Run locally
 
