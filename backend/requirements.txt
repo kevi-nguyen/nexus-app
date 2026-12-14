@@ -1,0 +1,17 @@
+fastapi==0.128.6
+uvicorn==0.32.1
+langgraph==1.0.8
+instructor==1.14.5
+pydantic==2.12.5
+neo4j==6.1.0
+ollama==0.6.1
+openai==2.17.0
+langchain-core==1.2.9
+langchain-neo4j==0.8.0
+langchain-ollama==1.0.1
+python-multipart==0.0.22
+python-dotenv==1.2.1
+google-generativeai==0.8.6
+sentence-transformers==5.2.2
+pydantic-settings>=2.0.0
+eval-type-backport
